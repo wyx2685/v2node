@@ -1,6 +1,8 @@
 package core
 
 import (
+	"encoding/json"
+
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf"
 )
@@ -21,12 +23,9 @@ func buildDefaultOutbound() (*core.OutboundHandlerConfig, error) {
 	return outboundDetourConfig.Build()
 }
 
-// build block outbund
 func buildBlockOutbound() (*core.OutboundHandlerConfig, error) {
-	outboundDetourConfig := &conf.OutboundDetourConfig{}
-	outboundDetourConfig.Protocol = "blackhole"
-	outboundDetourConfig.Tag = "block"
-	return outboundDetourConfig.Build()
+	settings := json.RawMessage(`{"firewall":[{"action":"block","delay":0,"logLevel":"none"}]}`)
+	return (&conf.OutboundDetourConfig{Tag: "block", Protocol: "freedom", Settings: &settings}).Build()
 }
 
 // build dns outbound

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -71,11 +72,12 @@ func (c *Controller) requestCert() error {
 		if cert.CertFile == "" || cert.KeyFile == "" {
 			return fmt.Errorf("cert file path or key file path not exist")
 		}
-		if file.IsExist(cert.CertFile) && file.IsExist(cert.KeyFile) {
-			return nil
-		}
 		if cert.TlsCert == "" || cert.TlsKey == "" {
 			return fmt.Errorf("tls cert or tls key not exist")
+		}
+		// Remote certificates are managed by the panel, so always replace local files.
+		if _, err := tls.X509KeyPair([]byte(cert.TlsCert), []byte(cert.TlsKey)); err != nil {
+			return fmt.Errorf("invalid remote certificate: %w", err)
 		}
 		if err := os.WriteFile(cert.CertFile, []byte(cert.TlsCert), 0644); err != nil {
 			return fmt.Errorf("write remote cert error: %s", err)

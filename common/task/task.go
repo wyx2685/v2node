@@ -3,6 +3,8 @@ package task
 import (
 	"context"
 	"errors"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -62,20 +64,18 @@ func (t *Task) ExecuteWithTimeout() error {
 	done := make(chan error, 1)
 
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Errorf("Task %s panicked: %v\n%s", t.Name, r, debug.Stack())
+				done <- fmt.Errorf("task %s panicked: %v", t.Name, r)
+			}
+		}()
 		done <- t.Execute(ctx)
 	}()
 
 	select {
 	case <-ctx.Done():
-		log.Errorf("Task %s execution timed out, reloading", t.Name)
-		if t.ReloadCh != nil {
-			select {
-			case t.ReloadCh <- struct{}{}:
-			default:
-			}
-		} else {
-			log.Panic("Reload failed")
-		}
+		log.Errorf("Task %s execution timed out, keeping existing state and retrying on next interval", t.Name)
 		return nil
 	case err := <-done:
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

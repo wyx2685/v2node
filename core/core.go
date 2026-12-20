@@ -28,7 +28,7 @@ type AddUsersParams struct {
 type V2Core struct {
 	Config     *conf.Conf
 	ReloadCh   chan struct{}
-	access     sync.Mutex
+	access     sync.RWMutex
 	Server     *core.Instance
 	users      *UserMap
 	ihm        inbound.Manager
@@ -64,15 +64,49 @@ func (v *V2Core) Start(infos []*panel.NodeInfo) error {
 	return nil
 }
 
+func (v *V2Core) getInboundManager() inbound.Manager {
+	if v == nil {
+		return nil
+	}
+	v.access.RLock()
+	defer v.access.RUnlock()
+	return v.ihm
+}
+
+func (v *V2Core) getDispatcher() *dispatcher.DefaultDispatcher {
+	if v == nil {
+		return nil
+	}
+	v.access.RLock()
+	defer v.access.RUnlock()
+	return v.dispatcher
+}
+
+func (v *V2Core) getServer() *core.Instance {
+	if v == nil {
+		return nil
+	}
+	v.access.RLock()
+	defer v.access.RUnlock()
+	return v.Server
+}
+
 func (v *V2Core) Close() error {
+	if v == nil {
+		return nil
+	}
 	v.access.Lock()
-	defer v.access.Unlock()
+	srv := v.Server
 	v.Config = nil
 	v.ihm = nil
 	v.ohm = nil
 	v.dispatcher = nil
-	err := v.Server.Close()
-	if err != nil {
+	v.Server = nil
+	v.access.Unlock()
+	if srv == nil {
+		return nil
+	}
+	if err := srv.Close(); err != nil {
 		return err
 	}
 	return nil

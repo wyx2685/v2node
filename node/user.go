@@ -9,9 +9,12 @@ import (
 )
 
 func (c *Controller) reportUserTrafficTask(ctx context.Context) (err error) {
+	if c == nil || c.server == nil || c.apiClient == nil {
+		return nil
+	}
 	var reportmin = 0
 	var devicemin = 0
-	if c.info.Common.BaseConfig != nil {
+	if c.info != nil && c.info.Common != nil && c.info.Common.BaseConfig != nil {
 		reportmin = c.info.Common.BaseConfig.NodeReportMinTraffic
 		devicemin = c.info.Common.BaseConfig.DeviceOnlineMinTraffic
 	}
@@ -32,12 +35,15 @@ func (c *Controller) reportUserTrafficTask(ctx context.Context) (err error) {
 		}
 	}
 
+	if c.limiter == nil {
+		return nil
+	}
 	if onlineDevice, err := c.limiter.GetOnlineDevice(); err != nil {
 		log.WithFields(log.Fields{
 			"tag": c.tag,
 			"err": err,
 		}).Info("Get online device failed")
-	} else if len(*onlineDevice) > 0 {
+	} else if onlineDevice != nil && len(*onlineDevice) > 0 {
 		var result []panel.OnlineUser
 		var nocountUID = make(map[int]struct{})
 		for _, traffic := range userTraffic {

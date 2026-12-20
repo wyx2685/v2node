@@ -24,9 +24,13 @@ import (
 )
 
 func (v *V2Core) GetUserManager(tag string) (proxy.UserManager, error) {
+	ihm := v.getInboundManager()
+	if ihm == nil {
+		return nil, fmt.Errorf("inbound manager is not initialized")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	handler, err := v.ihm.GetHandler(ctx, tag)
+	handler, err := ihm.GetHandler(ctx, tag)
 	if err != nil {
 		return nil, fmt.Errorf("no such inbound tag: %s", err)
 	}
@@ -42,10 +46,14 @@ func (v *V2Core) GetUserManager(tag string) (proxy.UserManager, error) {
 }
 
 func (vc *V2Core) DelUsers(users []panel.UserInfo, tag string, _ *panel.NodeInfo) error {
+	if vc == nil || vc.users == nil {
+		return fmt.Errorf("core is not initialized")
+	}
 	userManager, err := vc.GetUserManager(tag)
 	if err != nil {
 		return fmt.Errorf("get user manager error: %s", err)
 	}
+	disp := vc.getDispatcher()
 	var user string
 	vc.users.mapLock.Lock()
 	defer vc.users.mapLock.Unlock()
@@ -58,20 +66,29 @@ func (vc *V2Core) DelUsers(users []panel.UserInfo, tag string, _ *panel.NodeInfo
 			return err
 		}
 		delete(vc.users.uidMap, user)
-		if v, ok := vc.dispatcher.Counter.Load(tag); ok {
-			tc := v.(*counter.TrafficCounter)
-			tc.Delete(user)
+		if disp != nil {
+			if v, ok := disp.Counter.Load(tag); ok {
+				tc := v.(*counter.TrafficCounter)
+				tc.Delete(user)
+			}
+			disp.UnregisterUser(user)
 		}
-		vc.dispatcher.UnregisterUser(user)
 	}
 	return nil
 }
 
 func (vc *V2Core) GetUserTrafficSlice(tag string, mintraffic int) ([]panel.UserTraffic, error) {
+	if vc == nil || vc.users == nil {
+		return nil, nil
+	}
+	disp := vc.getDispatcher()
+	if disp == nil {
+		return nil, nil
+	}
 	trafficSlice := make([]panel.UserTraffic, 0)
 	vc.users.mapLock.RLock()
 	defer vc.users.mapLock.RUnlock()
-	if v, ok := vc.dispatcher.Counter.Load(tag); ok {
+	if v, ok := disp.Counter.Load(tag); ok {
 		c := v.(*counter.TrafficCounter)
 		c.Counters.Range(func(key, value interface{}) bool {
 			email := key.(string)
@@ -102,6 +119,9 @@ func (vc *V2Core) GetUserTrafficSlice(tag string, mintraffic int) ([]panel.UserT
 }
 
 func (v *V2Core) AddUsers(p *AddUsersParams) (added int, err error) {
+	if v == nil || v.users == nil || p == nil || p.NodeInfo == nil {
+		return 0, fmt.Errorf("invalid add users parameters")
+	}
 	v.users.mapLock.Lock()
 	defer v.users.mapLock.Unlock()
 	for i := range p.Users {
@@ -133,6 +153,7 @@ func (v *V2Core) AddUsers(p *AddUsersParams) (added int, err error) {
 	if err != nil {
 		return 0, fmt.Errorf("get user manager error: %s", err)
 	}
+	disp := v.getDispatcher()
 	for _, u := range users {
 		mUser, err := u.ToMemoryUser()
 		if err != nil {
@@ -144,7 +165,9 @@ func (v *V2Core) AddUsers(p *AddUsersParams) (added int, err error) {
 		if err != nil {
 			return 0, err
 		}
-		v.dispatcher.RegisterUser(mUser)
+		if disp != nil {
+			disp.RegisterUser(mUser)
+		}
 	}
 	return len(users), nil
 }

@@ -25,13 +25,22 @@ type NetworkSettingsProxyProtocol struct {
 }
 
 func (v *V2Core) removeInbound(tag string) error {
+	ihm := v.getInboundManager()
+	if ihm == nil {
+		return fmt.Errorf("inbound manager is not initialized")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return v.ihm.RemoveHandler(ctx, tag)
+	return ihm.RemoveHandler(ctx, tag)
 }
 
 func (v *V2Core) addInbound(config *core.InboundHandlerConfig) error {
-	rawHandler, err := core.CreateObject(v.Server, config)
+	srv := v.getServer()
+	ihm := v.getInboundManager()
+	if srv == nil || ihm == nil {
+		return fmt.Errorf("core server is not initialized")
+	}
+	rawHandler, err := core.CreateObject(srv, config)
 	if err != nil {
 		return err
 	}
@@ -41,7 +50,7 @@ func (v *V2Core) addInbound(config *core.InboundHandlerConfig) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := v.ihm.AddHandler(ctx, handler); err != nil {
+	if err := ihm.AddHandler(ctx, handler); err != nil {
 		return err
 	}
 	return nil
